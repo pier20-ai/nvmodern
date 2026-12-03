@@ -6,12 +6,21 @@ All notable changes to nvModern are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
 ### Changed
 
 - Compact Toolbar is now Minimal Mode (View menu, or `workspace.minimalMode.toggle`).
   It removes every toolbar button instead of shrinking them, leaving only the
   traffic lights and tabs. Their commands stay on menus, shortcuts and the
-  palette.
+  palette. If you had Compact Toolbar on, Minimal Mode starts on.
+- Miller columns fit the window instead of scrolling sideways. When there are
+  more columns than fit, the deepest ones are shown and stretched to fill the
+  width, so no column is cut off and no blank space trails them. A preview
+  takes whatever width the columns leave.
+- The `workspace.toolbar.compact.toggle` action is renamed to
+  `workspace.minimalMode.toggle`. Update any keybinding or script that calls
+  the old name.
 
 ## [2.0.0] - 2026-11-05
 
@@ -35,5 +44,6 @@ The first public release.
   config file.
 - Automatic updates through Sparkle for signed releases.
 
-[Unreleased]: https://github.com/pier20-ai/nvmodern/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/pier20-ai/nvmodern/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/pier20-ai/nvmodern/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/pier20-ai/nvmodern/releases/tag/v2.0.0
