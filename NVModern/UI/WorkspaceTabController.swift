@@ -25,10 +25,6 @@ final class WorkspaceTabController: ObservableObject {
     /// same hand-off pattern `updateEditorCommandTarget` uses.
     @Published private(set) var canNavigateBack = false
     @Published private(set) var canNavigateForward = false
-    @Published private(set) var millerHorizontalScrollRequest = MillerHorizontalScrollRequest(
-        id: 1,
-        edge: .left
-    )
     private var navigateBackHandler: (() -> Void)?
     private var navigateForwardHandler: (() -> Void)?
     private var showInParentFolderHandler: ((String, Bool) -> Bool)?
@@ -304,13 +300,6 @@ final class WorkspaceTabController: ObservableObject {
     @discardableResult
     func showInParentFolder(relativePath: String, selectDocument: Bool) -> Bool {
         showInParentFolderHandler?(relativePath, selectDocument) ?? false
-    }
-
-    func requestMillerHorizontalScroll(to edge: MillerHorizontalScrollEdge) {
-        millerHorizontalScrollRequest = MillerHorizontalScrollRequest(
-            id: millerHorizontalScrollRequest.id &+ 1,
-            edge: edge
-        )
     }
 
     func navigateBackInHistory() {

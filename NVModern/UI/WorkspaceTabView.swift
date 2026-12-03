@@ -1492,8 +1492,6 @@ struct TabWorkspaceView: View {
             ownsKeyboard: launchpadMillerOwnsKeyboard,
             focusRequestID: launchpadMillerFocusRequestID,
             preview: launchpadMillerPreview,
-            horizontalScrollRequest: workspaceTabController.millerHorizontalScrollRequest,
-            horizontalScrollOrigin: $state.millerHorizontalOrigin,
             dropRouter: workspaceTabController.millerDropRouter,
             selectedPaths: effectiveLaunchpadMillerSelectedPaths,
             workspaceRootURL: notesModel.runtimeConfig.rootURL,
@@ -4095,7 +4093,6 @@ struct TabWorkspaceView: View {
             clearLaunchpadMillerPreview()
         }
 
-        workspaceTabController.requestMillerHorizontalScroll(to: .revealActive)
         requestLaunchpadMillerFocus()
         return true
     }

@@ -18,15 +18,56 @@ enum MillerSelectionGesture {
     case range
 }
 
-enum MillerHorizontalScrollEdge: Equatable {
-    case left
-    case right
-    case revealActive
-}
+/// Which columns the browser shows and how wide they are.
+///
+/// The browser never scrolls freely. Columns either all fit at their minimum
+/// width, or the last ones that fit are shown and stretched to fill the
+/// viewport exactly, so a column is never cut off and no blank space trails
+/// the columns. The only exception to "show the last ones" is the user moving
+/// left past them; then the active column becomes the first visible one and
+/// deeper columns wait off to the right.
+struct MillerColumnLayout: Equatable {
+    let firstVisible: Int
+    let visibleCount: Int
+    let columnWidth: CGFloat
 
-struct MillerHorizontalScrollRequest: Equatable {
-    let id: Int
-    let edge: MillerHorizontalScrollEdge
+    var visibleRange: Range<Int> { firstVisible..<(firstVisible + visibleCount) }
+
+    /// Width the visible columns occupy, dividers included.
+    var occupiedWidth: CGFloat {
+        guard visibleCount > 0 else { return 0 }
+        return CGFloat(visibleCount) * columnWidth + CGFloat(visibleCount - 1) * Self.dividerWidth
+    }
+
+    static let dividerWidth: CGFloat = 1
+
+    static func make(
+        columnCount: Int,
+        activeColumn: Int,
+        availableWidth: CGFloat,
+        minimumColumnWidth: CGFloat
+    ) -> MillerColumnLayout {
+        guard columnCount > 0 else {
+            return MillerColumnLayout(firstVisible: 0, visibleCount: 0, columnWidth: minimumColumnWidth)
+        }
+        let width = max(0, availableWidth)
+        let capacity = max(1, Int((width + dividerWidth) / (minimumColumnWidth + dividerWidth)))
+        guard columnCount > capacity else {
+            return MillerColumnLayout(
+                firstVisible: 0,
+                visibleCount: columnCount,
+                columnWidth: minimumColumnWidth
+            )
+        }
+        let active = min(max(0, activeColumn), columnCount - 1)
+        let firstVisible = min(columnCount - capacity, active)
+        let stretched = (width - CGFloat(capacity - 1) * dividerWidth) / CGFloat(capacity)
+        return MillerColumnLayout(
+            firstVisible: firstVisible,
+            visibleCount: capacity,
+            columnWidth: max(minimumColumnWidth, stretched)
+        )
+    }
 }
 
 private let millerDropTargetColor = Color(nsColor: .systemBlue)
@@ -76,7 +117,6 @@ struct MillerColumnsView: View {
     let ownsKeyboard: Bool
     let focusRequestID: Int
     let preview: MillerPreviewColumnContent?
-    let horizontalScrollRequest: MillerHorizontalScrollRequest
     @ObservedObject var dropRouter: MillerNativeDropRouter
     let selectedPaths: Set<String>
     let workspaceRootURL: URL?
@@ -92,19 +132,16 @@ struct MillerColumnsView: View {
     let onMoveItemsToTrash: (_ relativePaths: [String]) -> Void
 
     @FocusState private var hasKeyboardFocus: Bool
-    @Binding private var horizontalScrollOrigin: CGFloat
     @State private var handledFocusRequestID: Int
-    @State private var maximumObservedColumnCount: Int
-    @StateObject private var horizontalScrollCoordinator = MillerHorizontalScrollCoordinator()
     @ObservedObject private var sortPreferences = MillerSortPreferences.shared
 
-    /// One width for every column in both modes. Details mode changes what a
-    /// row shows, never how wide the column is, so arrow navigation does not
-    /// reflow the browser.
-    private let columnWidth: CGFloat = 240
+    /// Minimum width for every column in both modes. Details mode changes what
+    /// a row shows, never how wide the column is. Columns stretch above this
+    /// only when they overflow the viewport; see `MillerColumnLayout`.
+    private let minimumColumnWidth: CGFloat = 240
 
-    private var reservedColumnCount: Int {
-        max(maximumObservedColumnCount, columns.count)
+    private var isAccessoryVisible: Bool {
+        selectedItems.count > 1 || preview != nil
     }
 
     /// Details mode is a view preference, not per-document state, so it lives in
@@ -172,8 +209,6 @@ struct MillerColumnsView: View {
         ownsKeyboard: Bool = true,
         focusRequestID: Int = 0,
         preview: MillerPreviewColumnContent? = nil,
-        horizontalScrollRequest: MillerHorizontalScrollRequest = .init(id: 0, edge: .left),
-        horizontalScrollOrigin: Binding<CGFloat> = .constant(0),
         dropRouter: MillerNativeDropRouter,
         selectedPaths: Set<String> = [],
         workspaceRootURL: URL? = nil,
@@ -220,8 +255,6 @@ struct MillerColumnsView: View {
         self.ownsKeyboard = ownsKeyboard
         self.focusRequestID = focusRequestID
         self.preview = preview
-        self.horizontalScrollRequest = horizontalScrollRequest
-        self._horizontalScrollOrigin = horizontalScrollOrigin
         self.dropRouter = dropRouter
         self.selectedPaths = selectedPaths
         self.workspaceRootURL = workspaceRootURL
@@ -236,7 +269,6 @@ struct MillerColumnsView: View {
         self.onCopyItemPaths = onCopyItemPaths
         self.onMoveItemsToTrash = onMoveItemsToTrash
         self._handledFocusRequestID = State(initialValue: focusRequestID)
-        self._maximumObservedColumnCount = State(initialValue: columns.count)
     }
 
     var body: some View {
@@ -261,71 +293,46 @@ struct MillerColumnsView: View {
     @ViewBuilder
     private var browserAndAccessory: some View {
         GeometryReader { geometry in
-            let minimumBrowserWidth = min(columnWidth, geometry.size.width * 0.4)
-            let idealAccessoryWidth = min(720, max(320, geometry.size.width * 0.58))
-            let accessoryWidth = min(
-                idealAccessoryWidth,
-                max(0, geometry.size.width - minimumBrowserWidth - 1)
-            )
-
-            millerBrowser(accessoryWidth: accessoryWidth)
-                .frame(width: geometry.size.width, height: geometry.size.height)
+            millerBrowser(viewportWidth: geometry.size.width)
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
         }
     }
 
-    private func millerBrowser(accessoryWidth: CGFloat) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                ForEach(Array(columns.enumerated()), id: \.offset) { depth, items in
-                    column(items: items, depth: depth)
-                        .frame(width: columnWidth)
+    private func millerBrowser(viewportWidth: CGFloat) -> some View {
+        let minimumBrowserWidth = min(minimumColumnWidth, viewportWidth * 0.4)
+        let idealAccessoryWidth = min(720, max(320, viewportWidth * 0.58))
+        let reservedAccessoryWidth = isAccessoryVisible
+            ? min(idealAccessoryWidth, max(0, viewportWidth - minimumBrowserWidth - 1)) + 1
+            : 0
+        let layout = MillerColumnLayout.make(
+            columnCount: columns.count,
+            activeColumn: activeDepth,
+            availableWidth: viewportWidth - reservedAccessoryWidth,
+            minimumColumnWidth: minimumColumnWidth
+        )
 
-                    if depth < columns.count - 1 {
-                        columnDivider
-                    }
+        return HStack(spacing: 0) {
+            ForEach(Array(layout.visibleRange), id: \.self) { depth in
+                column(items: columns[depth], depth: depth)
+                    .frame(width: layout.columnWidth)
+
+                if depth < layout.visibleRange.upperBound - 1 {
+                    columnDivider
                 }
-
-                Color.clear
-                    .frame(
-                        width: CGFloat(max(0, reservedColumnCount - columns.count))
-                            * (columnWidth + 1)
-                    )
-                    .accessibilityHidden(true)
-
-                // The accessory is a real sibling of the columns. Its slot
-                // remains in the horizontal document when no preview is
-                // active, keeping the document width and clip origin stable.
-                Group {
-                    if selectedItems.count > 1 || preview != nil {
-                        HStack(spacing: 0) {
-                            columnDivider
-
-                            accessoryColumn
-                                .frame(width: accessoryWidth)
-                        }
-                    } else {
-                        Color.clear
-                            .frame(width: accessoryWidth + 1)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .frame(width: accessoryWidth + 1)
             }
-            .background {
-                MillerHorizontalScrollResolver(
-                    coordinator: horizontalScrollCoordinator,
-                    activeColumn: max(0, min(activeDepth, max(0, columns.count - 1))),
-                    previewPath: preview?.relativePath,
-                    columnWidth: columnWidth,
-                    accessoryWidth: accessoryWidth + 1,
-                    contentWidth: CGFloat(reservedColumnCount) * columnWidth
-                        + CGFloat(max(0, reservedColumnCount - 1))
-                        + accessoryWidth + 1,
-                    scrollRequest: horizontalScrollRequest,
-                    horizontalOrigin: $horizontalScrollOrigin
-                )
+
+            // The accessory takes whatever the columns leave, so a preview
+            // or multi-selection never leaves a gap after it.
+            if isAccessoryVisible {
+                columnDivider
+
+                accessoryColumn
+                    .frame(width: max(0, viewportWidth - layout.occupiedWidth - 1))
             }
+
+            Spacer(minLength: 0)
         }
+        .clipped()
         .background(DesignTokens.Surface.base)
         .onAppear {
             applyKeyboardFocusRequest()
@@ -343,9 +350,6 @@ struct MillerColumnsView: View {
         .onChange(of: focusRequestID) { _, _ in
             applyKeyboardFocusRequest()
         }
-        .onChange(of: columns.count) { _, newCount in
-            maximumObservedColumnCount = max(maximumObservedColumnCount, newCount)
-        }
     }
 
     /// Keyboard handling lives outside `millerBrowser` on purpose. The browser
@@ -358,15 +362,12 @@ struct MillerColumnsView: View {
             isActive: ownsKeyboard,
             onTab: onKeyboardTab,
             onOpen: {
-                preserveHorizontalScrollPosition()
                 openActiveSelection()
             },
             onOpenInBackgroundTab: {
-                preserveHorizontalScrollPosition()
                 openActiveSelectionInBackgroundTab()
             },
             onMove: { direction in
-                preserveHorizontalScrollPosition()
                 onMoveCommand(direction)
             }
         )
@@ -407,10 +408,6 @@ struct MillerColumnsView: View {
     private func adoptKeyboardFocus() {
         hasKeyboardFocus = true
         onKeyboardFocus()
-    }
-
-    private func preserveHorizontalScrollPosition() {
-        horizontalScrollCoordinator.captureOrigin(into: $horizontalScrollOrigin)
     }
 
     // MARK: — single column
@@ -505,7 +502,6 @@ struct MillerColumnsView: View {
                     "Selection",
                     "dispatch depth=\(depth) row=\(row) kind=\(item.kind) gesture=\(gesture) path=\(item.relativePath)"
                 )
-                preserveHorizontalScrollPosition()
                 adoptKeyboardFocus()
                 if let onSelectionGesture {
                     onSelectionGesture(depth, row, item, gesture)
@@ -516,7 +512,6 @@ struct MillerColumnsView: View {
                 }
             },
             onOpen: {
-                preserveHorizontalScrollPosition()
                 adoptKeyboardFocus()
                 if item.kind == .folder {
                     onSelectFolder(depth, row, item.relativePath)
@@ -794,312 +789,6 @@ struct MillerColumnsView: View {
 
         withAnimation(.easeOut(duration: 0.16)) {
             proxy.scrollTo(targetPath)
-        }
-    }
-}
-
-// MARK: — horizontal scroll preservation
-
-enum MillerHorizontalScrollGeometry {
-    static func revealedOrigin(
-        currentOrigin: CGFloat,
-        viewportWidth: CGFloat,
-        contentWidth: CGFloat,
-        targetMinX: CGFloat,
-        targetMaxX: CGFloat
-    ) -> CGFloat {
-        let maximumOrigin = max(0, contentWidth - viewportWidth)
-        let clampedCurrentOrigin = min(max(0, currentOrigin), maximumOrigin)
-        guard viewportWidth > 0 else { return clampedCurrentOrigin }
-
-        let targetWidth = max(0, targetMaxX - targetMinX)
-        let proposedOrigin: CGFloat
-        if targetWidth >= viewportWidth {
-            proposedOrigin = targetMinX
-        } else if targetMinX < clampedCurrentOrigin {
-            proposedOrigin = targetMinX
-        } else if targetMaxX > clampedCurrentOrigin + viewportWidth {
-            proposedOrigin = targetMaxX - viewportWidth
-        } else {
-            return clampedCurrentOrigin
-        }
-
-        return min(max(0, proposedOrigin), maximumOrigin)
-    }
-}
-
-private final class MillerHorizontalScrollCoordinator: ObservableObject {
-    private struct RevealTarget: Equatable {
-        let activeColumn: Int
-        let previewPath: String?
-    }
-
-    private weak var scrollView: NSScrollView?
-    private weak var observedClipView: NSClipView?
-    private var boundsObserver: NSObjectProtocol?
-    private var horizontalOrigin: Binding<CGFloat>?
-    private var isRestoringOrigin = false
-    private var pendingOrigin: CGFloat?
-    private var preservationGeneration = 0
-    private var handledScrollRequestID = 0
-    private var lastRevealTarget: RevealTarget?
-
-    deinit {
-        if let boundsObserver {
-            NotificationCenter.default.removeObserver(boundsObserver)
-        }
-    }
-
-    func captureOrigin(into horizontalOrigin: Binding<CGFloat>) {
-        guard let scrollView else { return }
-        self.horizontalOrigin = horizontalOrigin
-        let origin = scrollView.contentView.bounds.origin.x
-        pendingOrigin = origin
-        preservationGeneration += 1
-        isRestoringOrigin = true
-        horizontalOrigin.wrappedValue = origin
-    }
-
-    func attach(
-        scrollView: NSScrollView,
-        activeColumn: Int,
-        previewPath: String?,
-        columnWidth: CGFloat,
-        accessoryWidth: CGFloat,
-        contentWidth: CGFloat,
-        scrollRequest: MillerHorizontalScrollRequest,
-        horizontalOrigin: Binding<CGFloat>
-    ) {
-        let isReplacement = self.scrollView !== scrollView
-        let shouldRestore = isReplacement || pendingOrigin != nil
-        let preservedOriginX = pendingOrigin ?? horizontalOrigin.wrappedValue
-        let revealTarget = RevealTarget(activeColumn: activeColumn, previewPath: previewPath)
-        let targetChanged = lastRevealTarget != revealTarget
-        let requestsActiveReveal = scrollRequest.edge == .revealActive
-            && scrollRequest.id != handledScrollRequestID
-        if targetChanged, !isReplacement, pendingOrigin == nil {
-            // A semantic navigation that arrives while an older attachment is
-            // still settling owns the next position. Cancel that stale restore
-            // before it can pull the document back on the following run loop.
-            preservationGeneration += 1
-            isRestoringOrigin = false
-        }
-        let generation = preservationGeneration
-        let shouldRevealAfterRestore = (targetChanged && !isReplacement) || requestsActiveReveal
-        self.scrollView = scrollView
-        self.horizontalOrigin = horizontalOrigin
-        if isReplacement {
-            isRestoringOrigin = true
-            observeBounds(of: scrollView.contentView)
-            lastRevealTarget = revealTarget
-            if !requestsActiveReveal {
-                handledScrollRequestID = scrollRequest.id
-            }
-        }
-        if targetChanged {
-            lastRevealTarget = revealTarget
-        }
-        if shouldRestore {
-            restoreOrigin(preservedOriginX, in: scrollView, contentWidth: contentWidth)
-        }
-
-        if !shouldRestore {
-            apply(scrollRequest, in: scrollView, contentWidth: contentWidth)
-            if targetChanged {
-                reveal(
-                    activeColumn: activeColumn,
-                    previewPath: previewPath,
-                    columnWidth: columnWidth,
-                    accessoryWidth: accessoryWidth,
-                    contentWidth: contentWidth
-                )
-            }
-        }
-
-        if shouldRestore {
-            DispatchQueue.main.async { [weak self, weak scrollView] in
-                guard let self, let scrollView else { return }
-                guard self.preservationGeneration == generation else { return }
-                self.restoreOrigin(preservedOriginX, in: scrollView, contentWidth: contentWidth)
-                self.apply(scrollRequest, in: scrollView, contentWidth: contentWidth)
-                if shouldRevealAfterRestore {
-                    self.reveal(
-                        activeColumn: activeColumn,
-                        previewPath: previewPath,
-                        columnWidth: columnWidth,
-                        accessoryWidth: accessoryWidth,
-                        contentWidth: contentWidth
-                    )
-                }
-                DispatchQueue.main.async { [weak self, weak scrollView] in
-                    guard let self, let scrollView else { return }
-                    guard self.preservationGeneration == generation else { return }
-                    self.pendingOrigin = nil
-                    self.isRestoringOrigin = false
-                    self.horizontalOrigin?.wrappedValue = scrollView.contentView.bounds.origin.x
-                }
-            }
-        }
-    }
-
-    private func apply(
-        _ request: MillerHorizontalScrollRequest,
-        in scrollView: NSScrollView,
-        contentWidth: CGFloat
-    ) {
-        guard request.id != handledScrollRequestID else { return }
-        handledScrollRequestID = request.id
-        let clipView = scrollView.contentView
-        let destination: CGFloat
-        switch request.edge {
-        case .left:
-            destination = 0
-        case .right:
-            destination = max(0, contentWidth - clipView.bounds.width)
-        case .revealActive:
-            return
-        }
-        horizontalOrigin?.wrappedValue = destination
-        clipView.scroll(to: NSPoint(x: destination, y: clipView.bounds.origin.y))
-        scrollView.reflectScrolledClipView(clipView)
-    }
-
-    private func observeBounds(of clipView: NSClipView) {
-        if let boundsObserver {
-            NotificationCenter.default.removeObserver(boundsObserver)
-        }
-        observedClipView = clipView
-        clipView.postsBoundsChangedNotifications = true
-        boundsObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification,
-            object: clipView,
-            queue: .main
-        ) { [weak self, weak clipView] _ in
-            guard let self,
-                  let clipView,
-                  self.observedClipView === clipView,
-                  !self.isRestoringOrigin else {
-                return
-            }
-            self.horizontalOrigin?.wrappedValue = clipView.bounds.origin.x
-        }
-    }
-
-    private func restoreOrigin(
-        _ preservedOriginX: CGFloat,
-        in scrollView: NSScrollView,
-        contentWidth: CGFloat
-    ) {
-        let clipView = scrollView.contentView
-        let maximumOrigin = max(0, contentWidth - clipView.bounds.width)
-        let restoredOrigin = min(max(0, preservedOriginX), maximumOrigin)
-        clipView.scroll(to: NSPoint(x: restoredOrigin, y: clipView.bounds.origin.y))
-        scrollView.reflectScrolledClipView(clipView)
-    }
-
-    private func reveal(
-        activeColumn: Int,
-        previewPath: String?,
-        columnWidth: CGFloat,
-        accessoryWidth: CGFloat,
-        contentWidth: CGFloat
-    ) {
-        guard let scrollView else { return }
-        let clipView = scrollView.contentView
-        let currentOrigin = clipView.bounds.origin.x
-        let columnMinX = CGFloat(activeColumn) * (columnWidth + 1)
-        let targetMinX: CGFloat
-        let targetMaxX: CGFloat
-        if previewPath != nil {
-            targetMinX = max(columnMinX, contentWidth - accessoryWidth)
-            targetMaxX = contentWidth
-        } else {
-            targetMinX = columnMinX
-            targetMaxX = columnMinX + columnWidth
-        }
-        let destination = MillerHorizontalScrollGeometry.revealedOrigin(
-            currentOrigin: currentOrigin,
-            viewportWidth: clipView.bounds.width,
-            contentWidth: contentWidth,
-            targetMinX: targetMinX,
-            targetMaxX: targetMaxX
-        )
-        guard abs(destination - currentOrigin) > 0.5 else { return }
-        horizontalOrigin?.wrappedValue = destination
-
-        clipView.scroll(to: NSPoint(x: destination, y: clipView.bounds.origin.y))
-        scrollView.reflectScrolledClipView(clipView)
-    }
-}
-
-private struct MillerHorizontalScrollResolver: NSViewRepresentable {
-    let coordinator: MillerHorizontalScrollCoordinator
-    let activeColumn: Int
-    let previewPath: String?
-    let columnWidth: CGFloat
-    let accessoryWidth: CGFloat
-    let contentWidth: CGFloat
-    let scrollRequest: MillerHorizontalScrollRequest
-    @Binding var horizontalOrigin: CGFloat
-
-    func makeNSView(context: Context) -> ResolverView {
-        let view = ResolverView()
-        configure(view)
-        return view
-    }
-
-    func updateNSView(_ view: ResolverView, context: Context) {
-        configure(view)
-    }
-
-    private func configure(_ view: ResolverView) {
-        view.coordinator = coordinator
-        view.activeColumn = activeColumn
-        view.previewPath = previewPath
-        view.columnWidth = columnWidth
-        view.accessoryWidth = accessoryWidth
-        view.contentWidth = contentWidth
-        view.scrollRequest = scrollRequest
-        view.horizontalOrigin = $horizontalOrigin
-        view.resolveScrollView()
-    }
-
-    final class ResolverView: NSView {
-        weak var coordinator: MillerHorizontalScrollCoordinator?
-        var activeColumn = 0
-        var previewPath: String?
-        var columnWidth: CGFloat = 0
-        var accessoryWidth: CGFloat = 0
-        var contentWidth: CGFloat = 0
-        var scrollRequest = MillerHorizontalScrollRequest(id: 0, edge: .left)
-        var horizontalOrigin: Binding<CGFloat> = .constant(0)
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            resolveScrollView()
-        }
-
-        func resolveScrollView() {
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                var ancestor = self.superview
-                while let view = ancestor {
-                    if let scrollView = view as? NSScrollView {
-                        self.coordinator?.attach(
-                            scrollView: scrollView,
-                            activeColumn: self.activeColumn,
-                            previewPath: self.previewPath,
-                            columnWidth: self.columnWidth,
-                            accessoryWidth: self.accessoryWidth,
-                            contentWidth: self.contentWidth,
-                            scrollRequest: self.scrollRequest,
-                            horizontalOrigin: self.horizontalOrigin
-                        )
-                        return
-                    }
-                    ancestor = view.superview
-                }
-            }
         }
     }
 }
