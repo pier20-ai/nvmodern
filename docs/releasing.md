@@ -62,7 +62,10 @@ updates generate their own key and change `SUFeedURL`.
 
    The script builds the app, signs it inside-out, notarizes and staples the app,
    then builds, signs, notarizes and staples the DMG, and writes the signed
-   appcast. Artifacts land in `dist/release/upload/`: `nvModern-2.1.0.dmg`, a
+   appcast. The appcast embeds this version's `CHANGELOG.md` section as Markdown,
+   which Sparkle shows in its update window, and links to the whole changelog
+   for earlier versions. The script stops before building if the section is
+   missing. Artifacts land in `dist/release/upload/`: `nvModern-2.1.0.dmg`, a
    stable-named copy `nvModern.dmg` (so README and website links like
    `releases/latest/download/nvModern.dmg` never change), `nvModern-2.1.0.sha256`
    and `appcast.xml`. The script does not publish.

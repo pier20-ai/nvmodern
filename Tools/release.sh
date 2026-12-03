@@ -48,6 +48,23 @@ if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null 2
   echo "   xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <Apple ID> --team-id <TEAMID>" >&2
   exit 1
 fi
+# Sparkle shows this version's CHANGELOG.md section in the update window.
+# Continuation lines are joined onto their bullet so the Markdown renders as
+# paragraphs rather than hard-wrapped lines.
+RELEASE_NOTES="$(awk -v v="$VERSION" '
+  /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+  found && /^\[[^]]+\]: / { exit }
+  found {
+    if ($0 ~ /^  +[^ ]/ && have) { sub(/^ +/, ""); buf = buf " " $0; next }
+    if (have) print buf
+    buf = $0; have = 1
+  }
+  END { if (have) print buf }
+' CHANGELOG.md | sed -e '/./,$!d')"
+if [ -z "$RELEASE_NOTES" ]; then
+  echo "❌ CHANGELOG.md has no '## [$VERSION]' section. Move the Unreleased entries into it first." >&2
+  exit 1
+fi
 # `make release` runs XcodeGen first, which rewrites these tracked, generated files.
 if [ -n "$(git status --porcelain -- . ':!NVModern.xcodeproj' ':!NVModern/Info.plist')" ]; then
   echo "❌ Working tree is not clean; commit or stash before releasing." >&2
@@ -134,9 +151,20 @@ spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG
 
 echo "📰 Generating appcast..."
 # Signs with the private key under $SPARKLE_ACCOUNT in the login keychain.
+# generate_appcast reads release notes from a file named after the DMG and
+# embeds them, so the notes file is not uploaded.
+NOTES_FILE="$OUT_DIR/upload/$APP_NAME-$VERSION.md"
+printf '%s\n' "$RELEASE_NOTES" > "$NOTES_FILE"
 "$SPARKLE_BIN/generate_appcast" --account "$SPARKLE_ACCOUNT" \
   --download-url-prefix "https://github.com/$GITHUB_REPO/releases/download/v$VERSION/" \
+  --embed-release-notes \
+  --full-release-notes-url "https://github.com/$GITHUB_REPO/blob/main/CHANGELOG.md" \
   -o "$OUT_DIR/upload/appcast.xml" "$OUT_DIR/upload"
+rm -f "$NOTES_FILE"
+if ! grep -q 'sparkle:format="markdown"' "$OUT_DIR/upload/appcast.xml"; then
+  echo "❌ The appcast has no release notes." >&2
+  exit 1
+fi
 
 # A stable-named copy gives README and website a permanent download link:
 # https://github.com/$GITHUB_REPO/releases/latest/download/nvModern.dmg
