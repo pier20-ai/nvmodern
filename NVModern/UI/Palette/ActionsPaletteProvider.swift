@@ -55,7 +55,7 @@ final class ActionsPaletteProvider: PaletteSourceProvider {
         "workspace.document.theme.select": { context in DocumentThemeID(rawValue: context.currentDocumentThemeID).title },
         "workspace.document.width.select": { context in context.currentDocumentWidth.title },
         "workspace.theme.select": { context in context.currentThemeTitle },
-        "workspace.toolbar.compact.toggle": { context in context.isCompactToolbarEnabled ? "on" : "off" },
+        "workspace.minimalMode.toggle": { context in context.isMinimalModeEnabled ? "on" : "off" },
         "workspace.sidebar.toggle": { context in context.isSidebarVisible ? "shown" : "hidden" }
     ]
 

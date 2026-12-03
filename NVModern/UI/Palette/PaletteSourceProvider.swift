@@ -22,7 +22,7 @@ struct PaletteContext {
     let currentDocumentThemeID: String
     let currentDocumentWidth: DocumentInspectorWidth
     let currentThemeTitle: String
-    let isCompactToolbarEnabled: Bool
+    let isMinimalModeEnabled: Bool
     let isSidebarVisible: Bool
     let outlineItems: [DocumentOutlineItem]
     let activeOutlineItemID: String?
@@ -43,7 +43,7 @@ struct PaletteContext {
         currentDocumentThemeID: String = "system",
         currentDocumentWidth: DocumentInspectorWidth = .comfortable,
         currentThemeTitle: String = "System",
-        isCompactToolbarEnabled: Bool = false,
+        isMinimalModeEnabled: Bool = false,
         isSidebarVisible: Bool = true,
         outlineItems: [DocumentOutlineItem] = [],
         activeOutlineItemID: String? = nil
@@ -59,7 +59,7 @@ struct PaletteContext {
         self.currentDocumentThemeID = currentDocumentThemeID
         self.currentDocumentWidth = currentDocumentWidth
         self.currentThemeTitle = currentThemeTitle
-        self.isCompactToolbarEnabled = isCompactToolbarEnabled
+        self.isMinimalModeEnabled = isMinimalModeEnabled
         self.isSidebarVisible = isSidebarVisible
         self.outlineItems = outlineItems
         self.activeOutlineItemID = activeOutlineItemID

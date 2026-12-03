@@ -6,6 +6,13 @@ All notable changes to nvModern are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Compact Toolbar is now Minimal Mode (View menu, or `workspace.minimalMode.toggle`).
+  It removes every toolbar button instead of shrinking them, leaving only the
+  traffic lights and tabs. Their commands stay on menus, shortcuts and the
+  palette.
+
 ## [2.0.0] - 2026-11-05
 
 The first public release.

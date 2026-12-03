@@ -4,7 +4,7 @@ import SwiftUI
 struct ViewMenuCommands: Commands {
     @ObservedObject private var routerState = WorkspaceActionRouterState.shared
     @AppStorage(MillerDetailsPreference.key) private var isDetailsModeEnabled = false
-    @AppStorage(CompactToolbarPreference.key) private var isCompactToolbarEnabled = false
+    @AppStorage(MinimalModePreference.key) private var isMinimalModeEnabled = false
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
@@ -12,12 +12,12 @@ struct ViewMenuCommands: Commands {
 
             // Reads the stored value so the checkmark follows it, writes
             // through the preference so the menu and
-            // `workspace.toolbar.compact.toggle` share one path.
+            // `workspace.minimalMode.toggle` share one path.
             Toggle(
-                "Compact Toolbar",
+                "Minimal Mode",
                 isOn: Binding(
-                    get: { isCompactToolbarEnabled },
-                    set: { CompactToolbarPreference.setEnabled($0) }
+                    get: { isMinimalModeEnabled },
+                    set: { MinimalModePreference.setEnabled($0) }
                 )
             )
 

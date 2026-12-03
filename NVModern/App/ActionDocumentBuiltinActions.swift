@@ -141,8 +141,8 @@ enum WorkspaceDocumentBuiltinActions {
             return ["opened": .bool(true), "windowID": .string(runtime.windowID)]
         }
 
-        registry.register(toggleCompactToolbarDescriptor) { _, _ in
-            let enabled = CompactToolbarPreference.toggle()
+        registry.register(toggleMinimalModeDescriptor) { _, _ in
+            let enabled = MinimalModePreference.toggle()
             return ["enabled": .bool(enabled)]
         }
 
@@ -540,24 +540,24 @@ enum WorkspaceDocumentBuiltinActions {
         )
     )
 
-    private static let toggleCompactToolbarDescriptor = ActionDescriptor(
-        method: "workspace.toolbar.compact.toggle",
-        title: "Toggle Compact Toolbar",
-        summary: "Switch every workspace window between the compact and the regular toolbar.",
-        discussion: "The toolbar height is one app-wide preference, so this applies to open windows and to windows opened later.",
+    private static let toggleMinimalModeDescriptor = ActionDescriptor(
+        method: "workspace.minimalMode.toggle",
+        title: "Toggle Minimal Mode",
+        summary: "Hide every toolbar button and shrink the titlebar to the tab strip, or bring them back.",
+        discussion: "Minimal Mode is one app-wide preference, so this applies to open windows and to windows opened later. The hidden buttons' commands stay on their menus, shortcuts and the palette.",
         domain: .workspace,
         mutationKind: .mutating,
         targetRequirement: .none,
         capabilities: [.workspaceWrite],
         tags: ["workspace", "toolbar", "layout"],
         arguments: [],
-        result: ActionResultDescriptor(summary: "Compact toolbar state", kind: .object),
+        result: ActionResultDescriptor(summary: "Minimal Mode state", kind: .object),
         palette: ActionPalettePresentation(
             category: "Window",
             iconSystemName: "menubar.rectangle",
-            title: "Toggle Compact Toolbar",
+            title: "Toggle Minimal Mode",
             rank: 32,
-            keywords: ["toolbar", "compact", "titlebar", "chrome"]
+            keywords: ["minimal", "toolbar", "compact", "titlebar", "chrome", "focus", "distraction"]
         )
     )
 

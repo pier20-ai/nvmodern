@@ -333,7 +333,7 @@ final class PaletteResultsResolverTests: XCTestCase {
         currentDocumentTitle: String? = nil,
         currentFolderRelativePath: String? = nil,
         currentThemeTitle: String = "System",
-        isCompactToolbarEnabled: Bool = false,
+        isMinimalModeEnabled: Bool = false,
         isSidebarVisible: Bool = true
     ) -> PaletteContext {
         PaletteContext(
@@ -345,7 +345,7 @@ final class PaletteResultsResolverTests: XCTestCase {
             projectRootPath: temporaryRoot.path,
             windowNumber: nil,
             currentThemeTitle: currentThemeTitle,
-            isCompactToolbarEnabled: isCompactToolbarEnabled,
+            isMinimalModeEnabled: isMinimalModeEnabled,
             isSidebarVisible: isSidebarVisible
         )
     }

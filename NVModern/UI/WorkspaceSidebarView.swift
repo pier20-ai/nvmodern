@@ -329,11 +329,11 @@ private struct WorkspaceSidebarSearchField: NSViewRepresentable {
 
 struct WorkspaceSidebarView: View {
     private static let treeAnimation = Animation.easeInOut(duration: 0.22)
-    /// `NavigationSplitView` adds one extra chrome band above its sidebar
-    /// content when AppKit switches the window to `.unifiedCompact`. The
-    /// detail column's native tab strip stays in that band, so lift the
-    /// sidebar content by the same optical distance to keep search aligned.
-    private static let compactToolbarTopCorrection: CGFloat = 36
+    /// In Minimal Mode the toolbar is empty and `.unifiedCompact`, yet
+    /// `NavigationSplitView` still reserves about 40pt above the sidebar
+    /// content. The traffic lights end near 27pt, so lift the content just
+    /// enough to seat the filter field a few points below them.
+    private static let minimalModeTopCorrection: CGFloat = 8
 
     /// Row content starts at the row's own leading edge, which is where the
     /// section labels and the filter field sit. Without this the list's default
@@ -371,7 +371,7 @@ struct WorkspaceSidebarView: View {
     @AppStorage("sidebar.recentsExpanded") private var isRecentsExpanded = true
     @AppStorage("sidebar.pinnedExpanded") private var isPinnedExpanded = true
     @AppStorage("sidebar.filesExpanded") private var isFilesExpanded = true
-    @AppStorage(CompactToolbarPreference.key) private var isCompactToolbarEnabled = false
+    @AppStorage(MinimalModePreference.key) private var isMinimalModeEnabled = false
 
     private var isFiltering: Bool {
         !filterQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -433,7 +433,7 @@ struct WorkspaceSidebarView: View {
         }
         .padding(
             .top,
-            isCompactToolbarEnabled ? -Self.compactToolbarTopCorrection : 0
+            isMinimalModeEnabled ? -Self.minimalModeTopCorrection : 0
         )
     }
 

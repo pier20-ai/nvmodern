@@ -1,17 +1,23 @@
 import AppKit
 
 extension Notification.Name {
-    /// Posted when `CompactToolbarPreference` changes, so open workspace
+    /// Posted when `MinimalModePreference` changes, so open workspace
     /// windows can restyle without waiting to be recreated.
     static let workspaceToolbarStyleDidChange = Notification.Name("nvmodern.workspaceToolbarStyleDidChange")
 }
 
-/// Toolbar height preference, shared by the View menu item and the
-/// `workspace.toolbar.compact.toggle` action. Both write through `setEnabled`,
-/// which is the only place the value changes and the only thing that tells
-/// attached windows to restyle.
-enum CompactToolbarPreference {
-    static let key = "toolbar.compact"
+/// Minimal Mode: the toolbar keeps only the traffic lights and the native tab
+/// strip, with every button removed and the band at its compact height. The
+/// buttons' commands stay on their menus, shortcuts and the palette.
+///
+/// Shared by the View menu item and the `workspace.minimalMode.toggle`
+/// action. Both write through `setEnabled`, which is the only place the value
+/// changes and the only thing that tells attached windows to restyle.
+enum MinimalModePreference {
+    static let key = "view.minimalMode"
+    /// Minimal Mode replaced the Compact Toolbar preference, which only
+    /// shrank the buttons. Its stored value carries over once.
+    private static let legacyCompactToolbarKey = "toolbar.compact"
 
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: key)
@@ -24,6 +30,15 @@ enum CompactToolbarPreference {
     static func setEnabled(_ isEnabled: Bool) {
         UserDefaults.standard.set(isEnabled, forKey: key)
         NotificationCenter.default.post(name: .workspaceToolbarStyleDidChange, object: nil)
+    }
+
+    /// Run before any window or `@AppStorage` reader sees the value.
+    static func migrateLegacyPreference(defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: legacyCompactToolbarKey) != nil else { return }
+        if defaults.object(forKey: key) == nil {
+            defaults.set(defaults.bool(forKey: legacyCompactToolbarKey), forKey: key)
+        }
+        defaults.removeObject(forKey: legacyCompactToolbarKey)
     }
 
     static func toggle() -> Bool {
@@ -97,7 +112,37 @@ final class NativeWorkspaceToolbarController: NSObject {
     /// Windows created later read the preference on `attach`; open ones follow
     /// it from here.
     @objc private func applyToolbarStyle() {
-        attachedWindow?.toolbarStyle = CompactToolbarPreference.windowStyle
+        attachedWindow?.toolbarStyle = MinimalModePreference.windowStyle
+        applyItemSet()
+    }
+
+    /// Swaps the items in place. Toolbars that share an identifier mirror
+    /// each other's insertions and removals, so the first window to handle a
+    /// change updates every window, and the identifier check keeps the others
+    /// from repeating the edit.
+    private func applyItemSet() {
+        let wanted = Self.itemIdentifiers(isMinimal: MinimalModePreference.isEnabled)
+        guard toolbar.items.map(\.itemIdentifier) != wanted else { return }
+        while !toolbar.items.isEmpty {
+            toolbar.removeItem(at: toolbar.items.count - 1)
+        }
+        for (index, identifier) in wanted.enumerated() {
+            toolbar.insertItem(withItemIdentifier: identifier, at: index)
+        }
+    }
+
+    private static func itemIdentifiers(isMinimal: Bool) -> [NSToolbarItem.Identifier] {
+        guard !isMinimal else { return [] }
+        return [
+            ItemID.toggleSidebar,
+            .sidebarTrackingSeparator,
+            ItemID.back,
+            ItemID.forward,
+            .flexibleSpace,
+            ItemID.newNote,
+            ItemID.inspector,
+            ItemID.search
+        ]
     }
 
     /// Re-runs item validation now instead of waiting for the next window
@@ -157,20 +202,11 @@ final class NativeWorkspaceToolbarController: NSObject {
 
 extension NativeWorkspaceToolbarController: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [
-            ItemID.toggleSidebar,
-            .sidebarTrackingSeparator,
-            ItemID.back,
-            ItemID.forward,
-            .flexibleSpace,
-            ItemID.newNote,
-            ItemID.inspector,
-            ItemID.search
-        ]
+        Self.itemIdentifiers(isMinimal: MinimalModePreference.isEnabled)
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        Self.itemIdentifiers(isMinimal: false)
     }
 
     func toolbar(

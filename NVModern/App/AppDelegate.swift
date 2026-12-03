@@ -21,6 +21,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var tabSwitcherReleaseTask: Task<Void, Never>?
     private var pluginFailureNotifications = PluginFailureNotificationPolicy()
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        MinimalModePreference.migrateLegacyPreference()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         LocalDiagnosticsCenter.shared.install()
         LocalDiagnosticsCenter.shared.log(

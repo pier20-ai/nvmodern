@@ -1566,7 +1566,7 @@ struct TabWorkspaceView: View {
             currentDocumentThemeID: effectiveDocumentInspectorAppearance.settings.theme.rawValue,
             currentDocumentWidth: effectiveDocumentInspectorAppearance.settings.width,
             currentThemeTitle: selectedThemeID.map(UserEditorThemeCatalog.displayTitle(for:)) ?? "System",
-            isCompactToolbarEnabled: CompactToolbarPreference.isEnabled,
+            isMinimalModeEnabled: MinimalModePreference.isEnabled,
             isSidebarVisible: WorkspaceActionRouter.isSidebarVisible(in: windowNumber),
             outlineItems: paletteOutlineItems,
             activeOutlineItemID: documentNavigatorActiveOutlineItemID

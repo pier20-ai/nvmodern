@@ -146,7 +146,7 @@ be represented as descriptors too if external automation needs them.
 | `workspace.document.showInParentFolder` | yes | Open the current note's parent as the last Miller column and select the note |
 | `workspace.document.find` | yes | Open the in-document find bar |
 | `workspace.document.appearance` | yes | Open the document appearance inspector |
-| `workspace.toolbar.compact.toggle` | no | Switch every workspace window between the compact and the regular toolbar |
+| `workspace.minimalMode.toggle` | no | Hide every toolbar button and shrink the titlebar to the tab strip, or bring them back |
 | `workspace.sidebar.toggle` | yes | Show or hide the workspace sidebar |
 
 `workspace.document.copyPath`, `workspace.document.copyRelativePath`,
