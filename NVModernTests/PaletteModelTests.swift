@@ -380,4 +380,11 @@ final class PaletteModelTests: XCTestCase {
             palette: palette
         )
     }
+
+    func testTitleHighlightMarksEveryQueryWord() {
+        let text = "Rename Tab to tab"
+        let marked = PaletteMatchHighlighter.ranges(in: text, terms: ["tab", "ren"]).map { String(text[$0]) }
+        XCTAssertEqual(marked, ["Tab", "tab", "Ren"])
+        XCTAssertTrue(PaletteMatchHighlighter.ranges(in: text, terms: ["", "xyz"]).isEmpty)
+    }
 }

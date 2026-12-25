@@ -183,6 +183,7 @@ struct PalettePendingCommand: Hashable, Sendable {
     var target: ActionTarget
     var argumentName: String
     var argumentPicker: ActionArgumentPicker
+    var confirmLabel: String? = nil
 
     func filled(with value: ActionValue) -> PaletteActivation {
         filled(with: [argumentName: value])
@@ -521,6 +522,8 @@ struct PaletteItem: Identifiable, Hashable, Sendable {
     /// File-type glyph for nouns, or the action's symbol in the Capture menu.
     var iconSystemName: String?
     /// Configured shortcut glyphs for actions ("⌘⇧D").
+    /// The row repeats what was typed (`Rename to “x”`) rather than matching it.
+    var echoesQuery = false
     var shortcutLabel: String?
     /// The verb's current value, shown before the chevron ("Arbor", "2
     /// options", "on"). Takes the place of the subtitle when present.
@@ -791,7 +794,8 @@ enum PaletteActionPlanner {
                 args: suppliedArgs,
                 target: target,
                 argumentName: argument.name,
-                argumentPicker: picker
+                argumentPicker: picker,
+                confirmLabel: argument.confirmLabel
             )
             return .push(
                 .argument(

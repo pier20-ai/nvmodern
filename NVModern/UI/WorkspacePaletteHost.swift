@@ -30,8 +30,6 @@ final class WorkspacePaletteHost: ObservableObject {
 
     @Published private(set) var presentation: Presentation?
 
-    let dismissCoordinator = WorkspaceCommandOverlayDismissCoordinator()
-
     /// Escape backstop. `.onExitCommand` only fires when the overlay is in the
     /// responder chain and nothing upstream consumes the key, so it does not
     /// cover the case where focus has moved elsewhere in the window. The AppKit
@@ -49,16 +47,11 @@ final class WorkspacePaletteHost: ObservableObject {
         onClose: @escaping () -> Void = {},
         @ViewBuilder content: () -> Content
     ) {
-        // Any in-flight dismissal is abandoned rather than allowed to land on
-        // the presentation replacing it.
-        dismissCoordinator.isDismissing = false
-        let rootView = content()
-            .environment(\.workspaceCommandOverlayDismissCoordinator, dismissCoordinator)
         paletteDebugLog("host.present height=\(preferredHeight)")
         installEscapeMonitorIfNeeded()
         presentation = Presentation(
             preferredHeight: preferredHeight,
-            content: AnyView(rootView),
+            content: AnyView(content()),
             onEscape: onEscape,
             onClose: onClose
         )
@@ -67,21 +60,6 @@ final class WorkspacePaletteHost: ObservableObject {
     func close() {
         removeEscapeMonitor()
         guard let presentation else { return }
-        dismissCoordinator.isDismissing = true
-        self.presentation = nil
-        presentation.onClose()
-    }
-
-    /// Kept distinct from `close()` because callers use it to tear the palette
-    /// down before immediately presenting another one, where an animated
-    /// dismissal would visibly cross-fade the two.
-    func closeImmediately() {
-        removeEscapeMonitor()
-        guard let presentation else {
-            dismissCoordinator.isDismissing = false
-            return
-        }
-        dismissCoordinator.isDismissing = false
         self.presentation = nil
         presentation.onClose()
     }

@@ -31,14 +31,6 @@ struct PaletteFrameView: View {
         stack.top.spec
     }
 
-    private var accentColor: Color {
-        switch frame.accent {
-        case .nav: return DesignTokens.Accent.nav
-        case .intent: return DesignTokens.Accent.intent
-        case .search: return DesignTokens.Accent.search
-        }
-    }
-
     private var queryBinding: Binding<String> {
         Binding(
             get: { session.stack.query },
@@ -50,8 +42,6 @@ struct PaletteFrameView: View {
         VStack(spacing: 0) {
             sentenceRow
                 .frame(height: PaletteFrameView.headerHeight)
-
-            divider
 
             results
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -110,15 +100,14 @@ struct PaletteFrameView: View {
     // MARK: The sentence
 
     private var sentenceRow: some View {
-        HStack(spacing: DesignTokens.Spacing.space2) {
-            if let noun = nounLabel {
-                nounPill(noun)
-                chevron
-            }
-
-            if let verb = verbLabel {
-                verbPill(verb)
-                chevron
+        HStack(spacing: DesignTokens.Spacing.space3) {
+            if nounLabel != nil || verbLabel != nil {
+                sentenceChip
+            } else {
+                Image(systemName: frame.iconSystemName)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(PaletteInk.muted)
+                    .accessibilityHidden(true)
             }
 
             OmniboxTextField(
@@ -141,14 +130,35 @@ struct PaletteFrameView: View {
             // placeholder and command callbacks cannot leak from the old frame.
             .id(frame.id)
             .frame(height: 24)
+            .frame(minWidth: 140)
 
-            Text(session.preset.shortcutLabel)
-                .font(DesignTokens.Typography.captionMono)
-                .foregroundStyle(PaletteInk.muted)
+            if stack.query.isEmpty {
+                Text(session.preset.shortcutLabel)
+                    .font(DesignTokens.Typography.captionMono)
+                    .foregroundStyle(PaletteInk.muted)
+            } else {
+                Button { session.setQuery("") } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(PaletteInk.muted)
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .accessibilityLabel("Clear search")
+            }
         }
-        // Same left edge as the section headers and row titles below, so the
-        // input reads as part of the list rather than hugging the pane edge.
-        .padding(.horizontal, DesignTokens.Spacing.space4 + DesignTokens.Spacing.space3)
+        // The chip sits tight in the field's corner; bare text starts on the
+        // same left edge as the row titles below.
+        .padding(.leading, nounLabel != nil || verbLabel != nil ? 7 : Self.rowPadding)
+        .padding(.trailing, Self.rowPadding)
+        .frame(height: Self.fieldHeight)
+        .background(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.palette - Self.inset, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+        .padding(.horizontal, Self.inset)
+        .padding(.top, Self.inset)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     /// The one noun the header names: the deepest bound subject on the stack,
@@ -181,36 +191,36 @@ struct PaletteFrameView: View {
         return frame.placeholder
     }
 
-    private var chevron: some View {
-        Text("\u{25B8}")
-            .font(DesignTokens.Typography.captionMono)
-            .foregroundStyle(PaletteInk.muted)
-    }
-
-    /// The bound noun: a solid capsule in the selection blue with white text,
-    /// the one loud element in the header so the subject is never in doubt.
-    private func nounPill(_ label: String) -> some View {
-        Text(label)
-            .font(DesignTokens.Typography.caption.weight(.semibold))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Capsule(style: .continuous).fill(DesignTokens.Surface.activeSelection))
-            .fixedSize()
-    }
-
-    /// The committed verb: same capsule as the noun, tinted rather than
-    /// solid, so the sentence reads subject then verb at a glance.
-    private func verbPill(_ label: String) -> some View {
-        Text(label)
-            .font(DesignTokens.Typography.caption.weight(.medium))
-            .foregroundStyle(DesignTokens.Surface.activeSelection)
-            .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Capsule(style: .continuous).fill(DesignTokens.Surface.activeSelection.opacity(0.14)))
-            .fixedSize()
+    /// The sentence so far, `Budget.md › Rename`, as one pale chip. A long name
+    /// gives way in the middle; the verb and the input never do.
+    private var sentenceChip: some View {
+        HStack(spacing: 5) {
+            if let nounLabel {
+                Text(nounLabel)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if nounLabel != nil, verbLabel != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(PaletteInk.muted)
+                    .accessibilityHidden(true)
+            }
+            if let verbLabel {
+                Text(verbLabel)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .font(DesignTokens.Typography.secondary.weight(.semibold))
+        .foregroundStyle(Color.primary)
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(DesignTokens.Surface.activeSelection.opacity(0.24))
+        )
+        .layoutPriority(1)
     }
 
     // MARK: Results
@@ -271,27 +281,22 @@ struct PaletteFrameView: View {
 
     // MARK: Footer
 
-    /// Four hints at most, chosen for the selected row, and a quiet mode
-    /// indicator on the right. Everything else the palette can do is either
-    /// obvious (arrows) or already known to whoever uses it (`⌘⏎`).
+    /// Active modes on the left; on the right what Enter does, and beside it the
+    /// one other key worth knowing for this row.
     private var footer: some View {
         let selected = stack.top.selectedItem
         return HStack(spacing: DesignTokens.Spacing.space4) {
-            commandHint("⏎", primaryHintLabel(for: selected))
-            if isSteppableNounSelected(selected) {
-                commandHint("⇥", "actions")
-            } else if selected?.hasSubmenu == true {
-                commandHint("⇥", "choose")
-            }
-            if stack.canPop {
-                commandHint("⌫", "back")
-            }
-            commandHint("esc", "close")
-            Spacer()
             modeIndicator
+            Spacer()
+            if isSteppableNounSelected(selected) {
+                commandHint("⇥", "Actions")
+            } else if stack.canPop {
+                commandHint("⌫", "Back")
+            }
+            commandHint("⏎", primaryHintLabel(for: selected))
         }
-        .padding(.horizontal, DesignTokens.Spacing.space5)
-        .frame(height: 40)
+        .padding(.horizontal, Self.inset + Self.rowPadding)
+        .frame(height: Self.footerHeight)
     }
 
     @ViewBuilder
@@ -319,18 +324,18 @@ struct PaletteFrameView: View {
     /// What Enter does: open, run, or collect the verb's object.
     private func primaryHintLabel(for item: PaletteItem?) -> String {
         if session.isMultiSelectModeActive, !session.marked.isEmpty {
-            return "actions for \(session.marked.count)"
+            return "Actions for \(session.marked.count)"
         }
-        guard let item else { return frame.primaryActionLabel }
+        guard let item else { return frame.primaryActionLabel.capitalized }
         switch item.activation {
         case .push, .pluginPick:
-            return "choose"
+            return "Choose"
         case .runAction:
-            return "run"
+            return "Run"
         case .jumpToOutlineItem:
-            return "jump"
+            return "Jump"
         case .openNote, .openFolder, .focusTab:
-            return "open"
+            return "Open"
         }
     }
 
@@ -372,7 +377,7 @@ struct PaletteFrameView: View {
             }
         }
         if sections.isEmpty { rows = Self.emptyStateHeight }
-        let content = Self.headerHeight + 2 + Self.rowsTopPadding + Self.rowsBottomPadding + rows + Self.footerHeight
+        let content = Self.headerHeight + 1 + Self.rowsTopPadding + Self.rowsBottomPadding + rows + Self.footerHeight
         return min(max(content, Self.minimumHeight), Self.maximumHeight)
     }
 
@@ -380,13 +385,18 @@ struct PaletteFrameView: View {
     static let wideWidth = WorkspaceCommandOverlayLayout.preferredWidth
     static let rowHeight: CGFloat = 30
     static let snippetRowHeight: CGFloat = 42
-    static let headerHeight: CGFloat = 50
+    /// Gap between the surface edge and the field or a row, and from there to
+    /// their text. Field, rows, headers, and footer all share both.
+    static let inset: CGFloat = 8
+    static let rowPadding: CGFloat = 12
+    static let fieldHeight: CGFloat = 38
+    static let headerHeight: CGFloat = inset + fieldHeight
     static let footerHeight: CGFloat = 40
     static let sectionHeaderHeight: CGFloat = 28
-    static let rowsTopPadding: CGFloat = 10
+    static let rowsTopPadding: CGFloat = 8
     static let rowsBottomPadding: CGFloat = 6
     static let emptyStateHeight: CGFloat = 44
-    static let minimumHeight: CGFloat = 44 + 40 + 2 + 44
+    static let minimumHeight: CGFloat = headerHeight + footerHeight + 1 + emptyStateHeight
     static let maximumHeight: CGFloat = 480
     /// How long the reveal waits on the first resolve before showing the
     /// palette anyway. Long enough for the providers in practice, short enough
@@ -395,13 +405,19 @@ struct PaletteFrameView: View {
 
     private func commandHint(_ key: String, _ label: String) -> some View {
         HStack(spacing: DesignTokens.Spacing.space2) {
-            Text(key)
-                .font(DesignTokens.Typography.captionMono)
-                .foregroundStyle(PaletteInk.secondary)
             Text(label)
                 .font(DesignTokens.Typography.caption)
                 .foregroundStyle(PaletteInk.muted)
+            Text(key)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(PaletteInk.secondary)
+                .frame(minWidth: 20, minHeight: 18)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(Color.primary.opacity(0.08))
+                )
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -454,13 +470,13 @@ struct PaletteItemRow: View {
             }
 
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.space1) {
-                Text(item.title)
+                Text(titleText)
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(primaryTextColor)
                     .lineLimit(1)
 
                 if let snippet = item.snippet, !snippet.isEmpty {
-                    Text(boldHighlighted(snippet, match: query))
+                    Text(PaletteMatchHighlighter.highlight(snippet, terms: [PaletteQueryScope.parse(query).text], size: 12, color: primaryTextColor))
                         .font(DesignTokens.Typography.secondary)
                         .foregroundStyle(secondaryTextColor)
                         .lineLimit(1)
@@ -499,17 +515,15 @@ struct PaletteItemRow: View {
                     .foregroundStyle(item.hasSubmenu ? secondaryTextColor : tertiaryTextColor)
             }
         }
-        .padding(.horizontal, DesignTokens.Spacing.space3)
+        .padding(.horizontal, PaletteFrameView.rowPadding)
         .padding(.vertical, hasSnippet ? 5 : 2)
         .frame(height: hasSnippet ? PaletteFrameView.snippetRowHeight : PaletteFrameView.rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            // Concentric with the palette corner: its 22 pt radius minus the
-            // 12 pt inset the row sits at.
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.palette - DesignTokens.Spacing.space4, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isSelected ? DesignTokens.Surface.activeSelection : Color.clear)
         )
-        .padding(.horizontal, DesignTokens.Spacing.space4)
+        .padding(.horizontal, PaletteFrameView.inset)
         .contentShape(Rectangle())
         .onContinuousHover { phase in
             if case .active = phase {
@@ -537,30 +551,43 @@ struct PaletteItemRow: View {
         isSelected ? .white.opacity(0.7) : PaletteInk.muted
     }
 
-    private func boldHighlighted(_ text: String, match: String) -> AttributedString {
-        var attr = AttributedString(text)
-        let trimmedMatch = PaletteQueryScope.parse(match).text
-        guard !trimmedMatch.isEmpty else { return attr }
+    /// Every word of the query, wherever it appears in the title. The row that
+    /// echoes typed text back is not a match for it and stays plain.
+    private var titleText: AttributedString {
+        guard item.echoesQuery == false else { return AttributedString(item.title) }
+        return PaletteMatchHighlighter.highlight(
+            item.title,
+            terms: PaletteQueryScope.parse(query).text.split(whereSeparator: \.isWhitespace).map(String.init),
+            size: 13,
+            color: isSelected ? .white : .accentColor
+        )
+    }
+}
 
-        // Highlight every case-insensitive occurrence, not just the first, so
-        // multi-word sentences stay readable when the query appears more than
-        // once in the snippet.
-        var cursor = text.startIndex
-        while cursor < text.endIndex,
-              let stringRange = text.range(
-                of: trimmedMatch,
-                options: .caseInsensitive,
-                range: cursor..<text.endIndex
-              ) {
-            if let lower = AttributedString.Index(stringRange.lowerBound, within: attr),
-               let upper = AttributedString.Index(stringRange.upperBound, within: attr) {
-                let attrRange = lower..<upper
-                attr[attrRange].font = .system(size: 12, weight: .semibold)
-                attr[attrRange].foregroundColor = primaryTextColor
-            }
-            cursor = stringRange.upperBound
+enum PaletteMatchHighlighter {
+    /// Marks every case-insensitive occurrence of each term. Fuzzy matches have
+    /// no contiguous run to mark, so they stay plain.
+    static func highlight(_ text: String, terms: [String], size: CGFloat, color: Color) -> AttributedString {
+        var attr = AttributedString(text)
+        for range in ranges(in: text, terms: terms) {
+            guard let lower = AttributedString.Index(range.lowerBound, within: attr),
+                  let upper = AttributedString.Index(range.upperBound, within: attr) else { continue }
+            attr[lower..<upper].font = .system(size: size, weight: .semibold)
+            attr[lower..<upper].foregroundColor = color
         }
         return attr
+    }
+
+    static func ranges(in text: String, terms: [String]) -> [Range<String.Index>] {
+        terms.filter { !$0.isEmpty }.flatMap { term in
+            var found: [Range<String.Index>] = []
+            var cursor = text.startIndex
+            while let range = text.range(of: term, options: .caseInsensitive, range: cursor..<text.endIndex) {
+                found.append(range)
+                cursor = range.upperBound
+            }
+            return found
+        }
     }
 }
 
@@ -579,7 +606,7 @@ struct PaletteSectionHeader: View {
             .lineLimit(1)
             // Row inset plus the row's own leading padding, so the header
             // sits on the same left edge as the titles under it.
-            .padding(.horizontal, DesignTokens.Spacing.space4 + DesignTokens.Spacing.space3)
+            .padding(.horizontal, PaletteFrameView.inset + PaletteFrameView.rowPadding)
             .padding(.top, DesignTokens.Spacing.space3)
             .padding(.bottom, DesignTokens.Spacing.space2)
     }
@@ -595,7 +622,7 @@ struct PaletteEmptyStateRow: View {
             .font(DesignTokens.Typography.secondary)
             .foregroundStyle(PaletteInk.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, DesignTokens.Spacing.space4)
+            .padding(.horizontal, PaletteFrameView.inset + PaletteFrameView.rowPadding)
             .padding(.vertical, DesignTokens.Spacing.space3)
     }
 }

@@ -59,19 +59,24 @@ struct ActionArgumentDescriptor: Codable, Hashable, Sendable {
     /// Palette picker for this argument. Nil means the palette never prompts
     /// for it; the action runs with whatever the caller supplies.
     var picker: ActionArgumentPicker? = nil
+    /// For a `.text` picker, what the confirming row says before the typed
+    /// text: "Rename to" reads `Rename to “x”`. Nil falls back to "Use".
+    var confirmLabel: String? = nil
 
     init(
         name: String,
         summary: String,
         kind: ActionValue.Kind,
         isRequired: Bool,
-        picker: ActionArgumentPicker? = nil
+        picker: ActionArgumentPicker? = nil,
+        confirmLabel: String? = nil
     ) {
         self.name = name
         self.summary = summary
         self.kind = kind
         self.isRequired = isRequired
         self.picker = picker
+        self.confirmLabel = confirmLabel
     }
 }
 

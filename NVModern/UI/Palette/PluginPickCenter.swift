@@ -67,12 +67,13 @@ final class PluginPickCenter {
         switch pick.kind {
         case .text:
             guard !query.isEmpty else { return [] }
-            let item = PaletteItem(
+            var item = PaletteItem(
                 id: "plugin.pick.text",
                 title: "Use \u{201C}\(query)\u{201D}",
                 iconSystemName: "character.cursor.ibeam",
                 activation: .pluginPick(requestID: pick.requestID, value: .string(query))
             )
+            item.echoesQuery = true
             return [PaletteSection(id: "plugin.pick", title: "", items: [item])]
 
         case .items:

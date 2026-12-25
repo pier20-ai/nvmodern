@@ -1717,7 +1717,8 @@ enum WorkspaceBuiltinActions {
                 summary: "File name to create",
                 kind: .string,
                 isRequired: true,
-                picker: .text
+                picker: .text,
+                confirmLabel: "Create"
             ),
             ActionArgumentDescriptor(name: "body", summary: "Optional initial note body", kind: .string, isRequired: false),
             ActionArgumentDescriptor(name: "open", summary: "Whether to open the note in the UI", kind: .bool, isRequired: false),

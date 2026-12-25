@@ -265,25 +265,26 @@ Two pre-fills happen before the planner runs:
 
 ## Chrome
 
-The header shows the sentence so far and no more of it than there is. It is
-44 pt, has no icon, and draws no box around the input.
+The header is a soft inset field holding the sentence so far.
 
-- **Root**: the input alone, plus the preset's shortcut glyph at the trailing
-  edge. A typed prefix is its own cue, so there is no kind chip.
-- **Verbs frame**: one accent-tinted noun pill, `▸`, the input ("Do what?").
-- **Object frame**: that pill, `▸`, the verb as plain secondary text, `▸`, the
-  input carrying the picker's own question ("Which folder?", "New name").
+- **Root**: a search icon and the input, plus the preset's shortcut glyph at the
+  trailing edge until something is typed, when a clear button replaces it.
+- **Verbs frame**: a pale chip naming the noun, then the input ("Do what?").
+- **Object frame**: one chip, `Budget.md › Rename`, then the input carrying the
+  picker's own question ("Which folder?", "New file name"). A long name
+  truncates in the middle.
 
 Rows show the title, an optional snippet line, the verb's value or the row's
-meta, shortcut glyphs, and a chevron when the row pushes. Nouns show file-type
+meta, shortcut glyphs, and a chevron when the row pushes. Words of the query are
+highlighted in titles, the whole phrase in snippets. A `text` picker's one row
+uses the argument's `confirmLabel` (`Rename to “x”`). Nouns show file-type
 icons, and the Capture menu shows each action's icon. Section headers are one
-uppercase caption. Multi-select adds a leading ○/●.
+caption. Multi-select adds a leading ○/●.
 
-The footer holds at most four hints, chosen for the selected row — `⏎ open` /
-`run` / `choose`, `⇥ actions` on a noun or `⇥ choose` on a verb, `⌫ back` when
-the stack can pop, and `⎋`. `⌘⏎` still opens a note in a new tab; it is simply
-not advertised. Active modes read on the right as an accent dot and their names
-joined by `·`.
+The footer holds at most two hints on the right, each a label and a keycap: what
+`⏎` does, and beside it `⇥ Actions` on a noun or `⌫ Back` when the stack can pop.
+`⎋` and `⌘⏎` still work; they are simply not advertised. Active modes read on
+the left as an accent dot and their names joined by `·`.
 
 The surface is system Liquid Glass (`glassEffect`), with no tint or drawn edge;
 before macOS 26 it falls back to `.popover` frost with a 1 pt stroke and a soft
@@ -291,8 +292,9 @@ shadow. It hangs from a line 12% down the window, so the input stays put while
 the list under it changes height. Verb lists and short answers are 480 pt wide,
 files, folders, and passages 640 pt, and the surface springs between sizes. A
 pushed frame holds the previous size until its first resolve lands
-(`PaletteSession.isAwaitingFrameResults`). Rows and selection never animate. Selected rows keep the system accent fill with forced white
-text (CLAUDE.md rule 9).
+(`PaletteSession.isAwaitingFrameResults`). Rows and selection never animate.
+Selected rows keep the system accent fill with forced white text (AGENTS.md rule
+9).
 
 ## Files
 

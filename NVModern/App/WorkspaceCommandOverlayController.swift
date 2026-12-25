@@ -1,22 +1,4 @@
 import AppKit
-import SwiftUI
-
-/// Signals a palette dismissal to the presented surface so it can run its exit
-/// animation before the host tears it down.
-final class WorkspaceCommandOverlayDismissCoordinator: ObservableObject {
-    @Published var isDismissing = false
-}
-
-private struct WorkspaceCommandOverlayDismissCoordinatorKey: EnvironmentKey {
-    static let defaultValue: WorkspaceCommandOverlayDismissCoordinator? = nil
-}
-
-extension EnvironmentValues {
-    var workspaceCommandOverlayDismissCoordinator: WorkspaceCommandOverlayDismissCoordinator? {
-        get { self[WorkspaceCommandOverlayDismissCoordinatorKey.self] }
-        set { self[WorkspaceCommandOverlayDismissCoordinatorKey.self] = newValue }
-    }
-}
 
 /// Geometry for the palette surface: centred, hanging from a fixed line near the
 /// top so the input stays put while the list under it grows and shrinks. The

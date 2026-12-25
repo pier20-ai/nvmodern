@@ -1958,7 +1958,7 @@ struct TabWorkspaceView: View {
         preset: PalettePreset,
         remainingAnchorRetries: Int = 4
     ) {
-        paletteHost.closeImmediately()
+        paletteHost.close()
         paletteDebugLog("tab.openPalette preset=\(preset.debugLabel) retries=\(remainingAnchorRetries) anchorWindow=\(String(describing: omniboxAnchor?.window?.windowNumber))")
         clearPaletteDocumentPreview()
         pendingPaletteOpenPreset = preset
@@ -2906,7 +2906,7 @@ struct TabWorkspaceView: View {
             pushEditorContext()
         }
         .onDisappear {
-            paletteHost.closeImmediately()
+            paletteHost.close()
             pendingDocumentResolutionRetryTask?.cancel()
             pendingDocumentResolutionRetryTask = nil
             pendingDocumentResolutionRetryKey = nil

@@ -366,7 +366,8 @@ enum WorkspaceDocumentBuiltinActions {
                 summary: "New file name",
                 kind: .string,
                 isRequired: true,
-                picker: .text
+                picker: .text,
+                confirmLabel: "Rename to"
             ),
             pathArgument
         ],

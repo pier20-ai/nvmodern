@@ -6,6 +6,13 @@ All notable changes to nvModern are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The ⌘K palette is now Liquid Glass on macOS 26. It sits near the top of the
+  window and glides between a narrow size for actions and a wide one for files.
+  The search field has a clear button, matches are highlighted in titles, and
+  the note and action you have picked share one chip.
+
 ## [2.1.0] - 2026-12-03
 
 ### Changed

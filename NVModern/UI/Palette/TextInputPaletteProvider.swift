@@ -1,6 +1,7 @@
 import Foundation
 
-/// The single row a free-text argument frame offers: "use what I typed".
+/// The single row a free-text argument frame offers: `Rename to “x”`, or
+/// `Use “x”` when the argument declares no wording of its own.
 ///
 /// An empty query yields no items on purpose — the frame's placeholder is the
 /// instruction, and an empty state row repeating it would be noise.
@@ -18,12 +19,13 @@ final class TextInputPaletteProvider: PaletteSourceProvider {
             return []
         }
 
-        let item = PaletteItem(
+        var item = PaletteItem(
             id: "text:\(query.text)",
-            title: "Use \u{201C}\(query.text)\u{201D}",
+            title: "\(pending.confirmLabel ?? "Use") \u{201C}\(query.text)\u{201D}",
             iconSystemName: frame.iconSystemName,
             activation: pending.filled(with: .string(query.text))
         )
+        item.echoesQuery = true
         return [PaletteSection(id: "text", title: "", items: [item])]
     }
 }
