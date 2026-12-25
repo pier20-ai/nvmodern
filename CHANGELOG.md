@@ -6,6 +6,8 @@ All notable changes to nvModern are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-25
+
 ### Changed
 
 - The ⌘K palette is now Liquid Glass on macOS 26. It sits near the top of the
@@ -51,6 +53,7 @@ The first public release.
   config file.
 - Automatic updates through Sparkle for signed releases.
 
-[Unreleased]: https://github.com/pier20-ai/nvmodern/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/pier20-ai/nvmodern/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/pier20-ai/nvmodern/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/pier20-ai/nvmodern/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/pier20-ai/nvmodern/releases/tag/v2.0.0
