@@ -11,15 +11,16 @@ struct PaletteFrameView: View {
     @ObservedObject var session: PaletteSession
     @ObservedObject var stack: PaletteStack
 
-    @State private var isSurfacePresented = false
-    @State private var isContentPresented = false
     /// Nothing is drawn before the first resolve lands (or the cap below
     /// expires), so the palette appears once, already at the height its rows
     /// need.
     @State private var isRevealed = false
     @State private var revealCapTask: Task<Void, Never>?
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.workspaceCommandOverlayDismissCoordinator) private var dismissCoordinator
+    /// The last size drawn with real rows. A pushed frame starts with none, so
+    /// the surface holds this until its first resolve lands and then animates
+    /// once, straight to the new size.
+    @State private var settledSize: CGSize?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(session: PaletteSession) {
         self.session = session
@@ -38,23 +39,6 @@ struct PaletteFrameView: View {
         }
     }
 
-    private var animatesPresentation: Bool {
-        // Tahoe has regressions in animated SwiftUI content embedded in AppKit hosts.
-        // Render the first frame at full opacity so the palette cannot remain invisible.
-        if #available(macOS 26.0, *) {
-            return false
-        }
-        return true
-    }
-
-    private var isSurfaceVisible: Bool {
-        isRevealed && (!animatesPresentation || isSurfacePresented)
-    }
-
-    private var isContentVisible: Bool {
-        isRevealed && (!animatesPresentation || isContentPresented)
-    }
-
     private var queryBinding: Binding<String> {
         Binding(
             get: { session.stack.query },
@@ -66,31 +50,27 @@ struct PaletteFrameView: View {
         VStack(spacing: 0) {
             sentenceRow
                 .frame(height: PaletteFrameView.headerHeight)
-                .opacity(isSurfaceVisible ? 1 : 0)
-                .offset(y: isSurfaceVisible ? 0 : -5)
 
             divider
 
             results
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .opacity(isContentVisible ? 1 : 0)
-                .offset(y: isContentVisible ? 0 : -5)
 
             divider
 
             footer
-                .opacity(isContentVisible ? 1 : 0)
         }
-        .frame(height: desiredHeight)
-        .background(commandSurface)
-        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.palette, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.palette, style: .continuous)
-                .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 24, x: 0, y: 12)
-        .scaleEffect(isSurfaceVisible ? 1 : 0.985, anchor: .top)
-        .opacity(isSurfaceVisible ? 1 : 0)
+        // Only the surface moves. Rows and the selection land instantly, so
+        // typing and arrowing never wait on a spring.
+        .transaction { $0.animation = nil }
+        .modifier(PaletteSurfaceSize(width: surfaceSize.width, height: surfaceSize.height))
+        .modifier(PaletteSurface())
+        .animation(reduceMotion ? nil : DesignTokens.Motion.paletteResize, value: surfaceSize)
+        .scaleEffect(isRevealed ? 1 : 0.97, anchor: .top)
+        .opacity(isRevealed ? 1 : 0)
+        .onChange(of: surfaceSize, initial: true) { _, size in
+            settledSize = size
+        }
         .onAppear {
             // The first resolve is kicked before the host presents this view,
             // but it lands a beat later: revealing now would show the empty
@@ -112,7 +92,6 @@ struct PaletteFrameView: View {
             revealCapTask?.cancel()
             revealCapTask = nil
         }
-        .background(dismissObserver)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(frame.title)
     }
@@ -123,17 +102,8 @@ struct PaletteFrameView: View {
         guard !isRevealed else { return }
         revealCapTask?.cancel()
         revealCapTask = nil
-        isRevealed = true
-        guard animatesPresentation else {
-            isSurfacePresented = true
-            isContentPresented = true
-            return
-        }
-        withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.15)) {
-            isSurfacePresented = true
-        }
-        withAnimation(.timingCurve(0.2, 0, 0, 1, duration: 0.14).delay(0.035)) {
-            isContentPresented = true
+        withAnimation(reduceMotion ? nil : DesignTokens.Motion.paletteReveal) {
+            isRevealed = true
         }
     }
 
@@ -174,7 +144,7 @@ struct PaletteFrameView: View {
 
             Text(session.preset.shortcutLabel)
                 .font(DesignTokens.Typography.captionMono)
-                .foregroundStyle(DesignTokens.TextStyle.tertiary)
+                .foregroundStyle(PaletteInk.muted)
         }
         // Same left edge as the section headers and row titles below, so the
         // input reads as part of the list rather than hugging the pane edge.
@@ -214,7 +184,7 @@ struct PaletteFrameView: View {
     private var chevron: some View {
         Text("\u{25B8}")
             .font(DesignTokens.Typography.captionMono)
-            .foregroundStyle(DesignTokens.TextStyle.tertiary)
+            .foregroundStyle(PaletteInk.muted)
     }
 
     /// The bound noun: a solid capsule in the selection blue with white text,
@@ -251,7 +221,9 @@ struct PaletteFrameView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if sections.isEmpty {
+                    if session.isAwaitingFrameResults {
+                        EmptyView()
+                    } else if sections.isEmpty {
                         PaletteEmptyStateRow(message: session.emptyMessage)
                     } else {
                         ForEach(sections) { section in
@@ -332,7 +304,7 @@ struct PaletteFrameView: View {
                     .frame(width: 6, height: 6)
                 Text(active.map(\.label).joined(separator: " \u{00B7} "))
                     .font(DesignTokens.Typography.caption)
-                    .foregroundStyle(DesignTokens.TextStyle.secondary)
+                    .foregroundStyle(PaletteInk.secondary)
             }
         }
     }
@@ -364,30 +336,27 @@ struct PaletteFrameView: View {
 
     private var divider: some View {
         Rectangle()
-            .fill(DesignTokens.TextStyle.tertiary.opacity(0.10))
+            .fill(Color.primary.opacity(0.08))
             .frame(height: 1)
     }
 
-    /// Frost with a faint diagonal wash: cool at the top-left corner, warm at
-    /// the bottom-right, fading through nothing in the middle. The colour is
-    /// what keeps the pane from reading as a white web card; the low opacity
-    /// is what keeps it from reading as a gradient.
-    private var commandSurface: some View {
-        let isDark = colorScheme == .dark
-        return CommandOverlayVisualEffectView(material: isDark ? .hudWindow : .popover)
-            .overlay(DesignTokens.Surface.raised.opacity(isDark ? 0.06 : 0.10))
-            .overlay(
-                LinearGradient(
-                    stops: [
-                        .init(color: DesignTokens.Accent.paletteCool.opacity(isDark ? 0.14 : 0.16), location: 0),
-                        .init(color: DesignTokens.Accent.paletteCool.opacity(0), location: 0.45),
-                        .init(color: DesignTokens.Accent.paletteWarm.opacity(0), location: 0.6),
-                        .init(color: DesignTokens.Accent.paletteWarm.opacity(isDark ? 0.12 : 0.14), location: 1)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+    private var surfaceSize: CGSize {
+        let desired = CGSize(width: desiredWidth, height: desiredHeight)
+        return session.isAwaitingFrameResults ? settledSize ?? desired : desired
+    }
+
+    /// Lists of verbs and short answers are narrow; anything that shows file
+    /// names, folders, or snippets gets the full width.
+    private var desiredWidth: CGFloat {
+        if frame.isRoot {
+            return PaletteQueryScope.parse(stack.top.query).scope == .actions ? Self.compactWidth : Self.wideWidth
+        }
+        switch frame.sources.first {
+        case .actions, .textInput, .documentWidths, .editorThemes:
+            return Self.compactWidth
+        default:
+            return Self.wideWidth
+        }
     }
 
     /// Header, footer, and the rows the frame holds, capped at the host's
@@ -407,6 +376,8 @@ struct PaletteFrameView: View {
         return min(max(content, Self.minimumHeight), Self.maximumHeight)
     }
 
+    static let compactWidth: CGFloat = 480
+    static let wideWidth = WorkspaceCommandOverlayLayout.preferredWidth
     static let rowHeight: CGFloat = 30
     static let snippetRowHeight: CGFloat = 42
     static let headerHeight: CGFloat = 50
@@ -422,29 +393,14 @@ struct PaletteFrameView: View {
     /// that a slow one cannot make `⌘K` feel unresponsive.
     static let revealCapNanoseconds: UInt64 = 120_000_000
 
-    @ViewBuilder
-    private var dismissObserver: some View {
-        if let dismissCoordinator {
-            PaletteDismissObserver(coordinator: dismissCoordinator) { isDismissing in
-                guard isDismissing, animatesPresentation else { return }
-                withAnimation(.timingCurve(0.4, 0, 1, 1, duration: 0.07)) {
-                    isContentPresented = false
-                }
-                withAnimation(.timingCurve(0.4, 0, 1, 1, duration: 0.10)) {
-                    isSurfacePresented = false
-                }
-            }
-        }
-    }
-
     private func commandHint(_ key: String, _ label: String) -> some View {
         HStack(spacing: DesignTokens.Spacing.space2) {
             Text(key)
                 .font(DesignTokens.Typography.captionMono)
-                .foregroundStyle(DesignTokens.TextStyle.secondary)
+                .foregroundStyle(PaletteInk.secondary)
             Text(label)
                 .font(DesignTokens.Typography.caption)
-                .foregroundStyle(DesignTokens.TextStyle.tertiary)
+                .foregroundStyle(PaletteInk.muted)
         }
     }
 }
@@ -486,7 +442,7 @@ struct PaletteItemRow: View {
             if item.target != nil || showsActionIcon, let icon = item.iconSystemName {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.75) : DesignTokens.TextStyle.tertiary)
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.75) : PaletteInk.muted)
                     .frame(width: 14, height: 14)
             }
 
@@ -574,11 +530,11 @@ struct PaletteItemRow: View {
     }
 
     private var secondaryTextColor: Color {
-        isSelected ? .white.opacity(0.82) : DesignTokens.TextStyle.secondary
+        isSelected ? .white.opacity(0.82) : PaletteInk.secondary
     }
 
     private var tertiaryTextColor: Color {
-        isSelected ? .white.opacity(0.7) : DesignTokens.TextStyle.tertiary
+        isSelected ? .white.opacity(0.7) : PaletteInk.muted
     }
 
     private func boldHighlighted(_ text: String, match: String) -> AttributedString {
@@ -618,7 +574,7 @@ struct PaletteSectionHeader: View {
     var body: some View {
         Text(title)
             .font(DesignTokens.Typography.caption.weight(.medium))
-            .foregroundStyle(DesignTokens.TextStyle.tertiary)
+            .foregroundStyle(PaletteInk.muted)
             .kerning(0.2)
             .lineLimit(1)
             // Row inset plus the row's own leading padding, so the header
@@ -637,27 +593,69 @@ struct PaletteEmptyStateRow: View {
     var body: some View {
         Text(message)
             .font(DesignTokens.Typography.secondary)
-            .foregroundStyle(DesignTokens.TextStyle.tertiary)
+            .foregroundStyle(PaletteInk.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, DesignTokens.Spacing.space4)
             .padding(.vertical, DesignTokens.Spacing.space3)
     }
 }
 
-private struct PaletteDismissObserver: View {
-    @ObservedObject var coordinator: WorkspaceCommandOverlayDismissCoordinator
-    let onChange: (Bool) -> Void
+/// Quiet text on glass. The shared grey tokens assume an opaque page; dark glass
+/// is a mid grey that swallows them, so these are translucent label colours.
+private enum PaletteInk {
+    static let secondary = Color.primary.opacity(0.7)
+    static let muted = Color(nsColor: .secondaryLabelColor)
+}
 
-    var body: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .onChange(of: coordinator.isDismissing) { _, isDismissing in
-                onChange(isDismissing)
-            }
+/// The palette's size, as an upper bound the host can still shrink.
+///
+/// Explicitly animatable because a plain `.frame(maxWidth:maxHeight:)` is not:
+/// its layout jumps to the final size. Interpolating here lays the content out
+/// again on every frame, so the footer and glass edge travel together.
+private struct PaletteSurfaceSize: ViewModifier, Animatable {
+    var width: CGFloat
+    var height: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(width, height) }
+        set {
+            width = newValue.first
+            height = newValue.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: width, maxHeight: height)
     }
 }
 
-/// The palette's glass. `.popover` rather than `.hudWindow` because hud is a
+/// The palette's material: system Liquid Glass on macOS 26, which brings its
+/// own rim and shadow, and plain frost with a drawn edge before that.
+private struct PaletteSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: DesignTokens.Radius.palette, style: .continuous)
+    }
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content
+                .clipShape(shape)
+                .glassEffect(.regular, in: shape)
+        } else {
+            content
+                .background(CommandOverlayVisualEffectView(material: colorScheme == .dark ? .hudWindow : .popover))
+                .clipShape(shape)
+                .overlay(
+                    shape.strokeBorder(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.18), radius: 24, x: 0, y: 12)
+        }
+    }
+}
+
+/// The pre-Tahoe frost. `.popover` rather than `.hudWindow` because hud is a
 /// fixed dark plate: it ignores the window's appearance, so a light workspace
 /// got a slab of night in the middle of it.
 struct CommandOverlayVisualEffectView: NSViewRepresentable {

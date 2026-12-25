@@ -285,8 +285,13 @@ the stack can pop, and `⎋`. `⌘⏎` still opens a note in a new tab; it is si
 not advertised. Active modes read on the right as an accent dot and their names
 joined by `·`.
 
-The surface is `.popover` vibrancy tinted 0.18, a 1 pt inner white stroke, and
-one soft shadow. Selected rows keep the system accent fill with forced white
+The surface is system Liquid Glass (`glassEffect`), with no tint or drawn edge;
+before macOS 26 it falls back to `.popover` frost with a 1 pt stroke and a soft
+shadow. It hangs from a line 12% down the window, so the input stays put while
+the list under it changes height. Verb lists and short answers are 480 pt wide,
+files, folders, and passages 640 pt, and the surface springs between sizes. A
+pushed frame holds the previous size until its first resolve lands
+(`PaletteSession.isAwaitingFrameResults`). Rows and selection never animate. Selected rows keep the system accent fill with forced white
 text (CLAUDE.md rule 9).
 
 ## Files

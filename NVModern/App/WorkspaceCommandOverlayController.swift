@@ -18,11 +18,14 @@ extension EnvironmentValues {
     }
 }
 
-/// Geometry for the centred palette surface. Kept separate from the view so it
+/// Geometry for the palette surface: centred, hanging from a fixed line near the
+/// top so the input stays put while the list under it grows and shrinks. The
+/// origin is top-left, as in SwiftUI. Kept separate from the view so it
 /// stays unit-testable (`WorkspaceChromeLayoutTests`).
 enum WorkspaceCommandOverlayLayout {
     static let preferredWidth: CGFloat = 640
     static let edgeInset: CGFloat = 24
+    static let topFraction: CGFloat = 0.12
 
     static func targetFrame(in bounds: NSRect, preferredHeight: CGFloat) -> NSRect? {
         let availableWidth = bounds.width - edgeInset * 2
@@ -35,9 +38,12 @@ enum WorkspaceCommandOverlayLayout {
 
         let width = min(preferredWidth, availableWidth)
         let height = min(preferredHeight, availableHeight)
+        // The fraction gives way before the palette has to shrink.
+        let lowestTop = bounds.height - edgeInset - height
+        let top = min(max(bounds.height * topFraction, edgeInset), lowestTop)
         return NSRect(
             x: bounds.midX - width / 2,
-            y: bounds.midY - height / 2,
+            y: bounds.minY + top,
             width: width,
             height: height
         )

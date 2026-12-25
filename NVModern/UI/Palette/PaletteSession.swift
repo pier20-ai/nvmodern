@@ -25,6 +25,10 @@ final class PaletteSession: ObservableObject {
     /// preset. `PaletteFrameView` holds its reveal until the first one, so the
     /// palette is never shown at its empty height and then resized.
     @Published private(set) var resolveGeneration = 0
+    /// True from the moment a new frame lands on the stack until its first
+    /// resolve does. The frame has no rows yet, which is not the same as having
+    /// none to show, so the view neither shrinks nor draws an empty state.
+    @Published private(set) var isAwaitingFrameResults = false
 
     /// The preset the palette was opened on; drives the input's shortcut label.
     private(set) var preset: PalettePreset = .root
@@ -97,6 +101,7 @@ final class PaletteSession: ObservableObject {
         hoverSelectionGate.suppress(at: NSEvent.mouseLocation)
         emptyMessage = ""
         resolveGeneration = 0
+        isAwaitingFrameResults = true
         paletteDebugLog("session.open preset=\(preset.debugLabel) depth=\(stack.depth)")
         resolve(immediate: true)
     }
@@ -133,6 +138,7 @@ final class PaletteSession: ObservableObject {
     }
 
     func push(_ frame: PaletteFrameSpec) {
+        isAwaitingFrameResults = true
         stack.push(frame)
         onFrameChanged?(stack.top.spec)
         lastSelectedItemID = nil
@@ -143,6 +149,9 @@ final class PaletteSession: ObservableObject {
     @discardableResult
     func pop() -> Bool {
         guard stack.pop() else { return false }
+        // The frame underneath still has the rows it was left with, unless it
+        // was seeded by a preset and never resolved.
+        isAwaitingFrameResults = stack.top.sections.isEmpty
         onFrameChanged?(stack.top.spec)
         lastSelectedItemID = nil
         paletteDebugLog("session.pop depth=\(stack.depth)")
@@ -346,6 +355,7 @@ final class PaletteSession: ObservableObject {
     /// Pin mode: after a run the palette stays open, back at root.
     func handleDidRun() {
         marked.removeAll()
+        isAwaitingFrameResults = true
         stack.reset(to: [.root])
         onFrameChanged?(stack.top.spec)
         modes.remove(.multiSelect)
@@ -361,6 +371,7 @@ final class PaletteSession: ObservableObject {
         resolveTask?.cancel()
         guard let makeContext else {
             stack.setSections([])
+            isAwaitingFrameResults = false
             return
         }
 
@@ -401,6 +412,7 @@ final class PaletteSession: ObservableObject {
                self.stack.top.items.contains(where: { $0.id == activeID }) {
                 self.stack.selectedItemID = activeID
             }
+            self.isAwaitingFrameResults = false
             self.resolveGeneration &+= 1
             paletteDebugLog("session.resolved frame=\(frame.id) query=\(rawQuery.debugDescription) sections=\(sections.count) items=\(sections.reduce(0) { $0 + $1.items.count })")
             self.notifySelectionChanged()

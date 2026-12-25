@@ -58,10 +58,6 @@ enum DesignTokens {
         static let nav = color(0x5A8DEE)
         static let intent = color(0xE0A64B)
         static let search = color(0x4FB0A6)
-        /// The palette's surface wash: a cool corner and a warm corner, used at
-        /// low opacity over the frost so the pane has a colour without a tint.
-        static let paletteCool = color(0x7A9CF2)
-        static let paletteWarm = color(0xF2A4B8)
         static let destructive = color(0xE0584B)
         static let success = color(0x5CB870)
     }
@@ -97,6 +93,9 @@ enum DesignTokens {
         static let collapse = Animation.timingCurve(0.4, 0, 1, 1, duration: collapseDuration)
         static let paletteBodyReveal = Animation.timingCurve(0.2, 0, 0, 1, duration: 0.08).delay(0.015)
         static let paletteBodyHide = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.05)
+        static let paletteReveal = Animation.spring(duration: 0.18, bounce: 0)
+        /// The palette changing size between slots and as results filter.
+        static let paletteResize = Animation.spring(duration: 0.24, bounce: 0.08)
         static let swap = Animation.linear(duration: swapDuration)
         static let breadcrumbExpand = Animation.timingCurve(0.2, 0, 0, 1, duration: breadcrumbExpandDuration)
     }

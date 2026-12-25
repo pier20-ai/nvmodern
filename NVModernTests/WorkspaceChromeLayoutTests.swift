@@ -40,7 +40,7 @@ final class WorkspaceChromeLayoutTests: XCTestCase {
         )
     }
 
-    func testCommandOverlayUsesPreferredSizeAndCentersInContainer() throws {
+    func testCommandOverlayUsesPreferredSizeAndHangsNearTheTop() throws {
         let frame = try XCTUnwrap(
             WorkspaceCommandOverlayLayout.targetFrame(
                 in: NSRect(x: 0, y: 0, width: 1_000, height: 800),
@@ -48,7 +48,7 @@ final class WorkspaceChromeLayoutTests: XCTestCase {
             )
         )
 
-        XCTAssertEqual(frame, NSRect(x: 180, y: 224, width: 640, height: 352))
+        XCTAssertEqual(frame, NSRect(x: 180, y: 96, width: 640, height: 352))
     }
 
     func testCommandOverlayMaintainsEdgeInsetsInSmallContainer() throws {

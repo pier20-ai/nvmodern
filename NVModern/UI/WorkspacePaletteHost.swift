@@ -115,23 +115,18 @@ final class WorkspacePaletteHost: ObservableObject {
     }
 }
 
-/// The palette surface itself: a click-catching backdrop with the palette
-/// centred on top, sized the way the old AppKit layout sized it.
+/// The palette surface itself: a click-catching backdrop with the palette on
+/// top, placed by `WorkspaceCommandOverlayLayout`.
 struct WorkspacePaletteOverlay: View {
     @ObservedObject var host: WorkspacePaletteHost
 
     var body: some View {
         if let presentation = host.presentation {
             GeometryReader { proxy in
-                // Sizing comes from the same geometry the AppKit overlay used,
-                // which WorkspaceChromeLayoutTests covers.
                 let target = WorkspaceCommandOverlayLayout.targetFrame(
                     in: NSRect(origin: .zero, size: proxy.size),
                     preferredHeight: presentation.preferredHeight
                 )
-                let width = target?.width ?? WorkspaceCommandOverlayLayout.preferredWidth
-                let height = target?.height ?? presentation.preferredHeight
-
                 ZStack {
                     // Click-outside dismissal, which the AppKit event monitor
                     // used to provide.
@@ -139,16 +134,13 @@ struct WorkspacePaletteOverlay: View {
                         .contentShape(Rectangle())
                         .onTapGesture { host.close() }
 
-                    // The palette hugs its rows up to the preferred height and
-                    // keeps its top edge where the full-height frame would sit,
-                    // so a short list does not float down the window.
-                    VStack(spacing: 0) {
+                    // The palette sizes itself inside this frame, pinned to
+                    // its top edge.
+                    if let target {
                         presentation.content
-                            .frame(width: width)
-                            .frame(maxHeight: height)
-                        Spacer(minLength: 0)
+                            .frame(width: target.width, height: target.height, alignment: .top)
+                            .position(x: target.midX, y: target.midY)
                     }
-                    .frame(width: width, height: height, alignment: .top)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
